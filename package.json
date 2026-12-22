@@ -1,7 +1,7 @@
 {
-  "name": "0260-api-classmu",
+  "name": "0260-classmu-pws",
   "version": "1.0.0",
-  "description": "Backend REST API + PostgreSQL untuk Sistem Broadcast Message Info Perkuliahan (ClassMU)",
+  "description": "Final Project Pengembangan Web Service (0260_ClassMU_PWS) — Backend REST API ClassMU dengan Express.js, PostgreSQL (Supabase), Sequelize ORM, JWT, Multer, Swagger/OpenAPI, dan Vercel",
   "main": "src/server.js",
   "scripts": {
     "start": "node src/server.js",
