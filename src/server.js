@@ -15,6 +15,7 @@ async function startServer() {
 
   return app.listen(PORT, () => {
     console.log(`ClassMU REST API berjalan di http://localhost:${PORT}`);
+    console.log(`Swagger UI: http://localhost:${PORT}/api-docs`);
   });
 }
 

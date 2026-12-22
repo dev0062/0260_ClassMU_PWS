@@ -21,10 +21,11 @@ const KrsController = require('./controllers/KrsController');
 const BroadcastController = require('./controllers/BroadcastController');
 const UploadController = require('./controllers/UploadController');
 const createApiRouter = require('./routes');
+const swaggerRouter = require('../docs/swagger');
 
 /**
  * Bootstrap Express.js (Vercel Serverless & Lokal):
- * Routes -> Middleware -> Controller -> Model / ORM (Sequelize PostgreSQL).
+ * Swagger UI (/api-docs, /openapi.json) + Routes -> Middleware -> Controller -> Model / ORM (Sequelize PostgreSQL).
  */
 function createApp({ sequelize } = {}) {
   const app = express();
@@ -53,10 +54,15 @@ function createApp({ sequelize } = {}) {
   app.use(express.json());
   app.use(morgan('dev'));
 
+  // Dokumentasi Swagger UI & OpenAPI dapat diakses tanpa login dan tanpa koneksi database.
+  app.use(swaggerRouter);
+
   app.get('/', (_req, res) => {
     res.json({
-      service: 'ClassMU API (Express.js — Vercel)',
+      service: 'ClassMU API — 0260_ClassMU_PWS (Express.js — Vercel)',
       status: 'ok',
+      docs: '/api-docs',
+      openapi: '/openapi.json',
     });
   });
 
