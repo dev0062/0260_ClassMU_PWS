@@ -1,0 +1,797 @@
+{
+  "openapi": "3.0.3",
+  "info": {
+    "title": "ClassMU API — 0260_ClassMU_PWS",
+    "version": "1.0.0",
+    "description": "Backend REST API Sistem Broadcast Message Info Perkuliahan (ClassMU) menggunakan Express.js, PostgreSQL (Supabase), Sequelize ORM, JWT Access/Refresh Token, RBAC (ADMIN, DOSEN, MAHASISWA), dan Multer. Gunakan endpoint /auth/register atau /auth/login lalu masukkan token pada tombol Authorize."
+  },
+  "servers": [
+    {
+      "url": "/api",
+      "description": "Server aktif (localhost atau Vercel)"
+    }
+  ],
+  "tags": [
+    { "name": "Health", "description": "Monitoring status API dan koneksi PostgreSQL" },
+    { "name": "Authentication", "description": "Registrasi, login, refresh token, profil aktif, dan token FCM" },
+    { "name": "Users", "description": "Manajemen akun pengguna (CRUDS khusus ADMIN)" },
+    { "name": "Courses", "description": "Manajemen mata kuliah (CRUDS)" },
+    { "name": "KRS", "description": "Kartu Rencana Studi mahasiswa dan kelas" },
+    { "name": "Broadcasts", "description": "Pengumuman perkuliahan, status baca, dan reaksi emoji" },
+    { "name": "Uploads", "description": "Upload dan akses file gambar lampiran (<= 2 MB via Multer)" },
+    { "name": "Events", "description": "Stream Server-Sent Events (SSE) sinkronisasi real-time" }
+  ],
+  "components": {
+    "securitySchemes": {
+      "bearerAuth": {
+        "type": "http",
+        "scheme": "bearer",
+        "bearerFormat": "JWT"
+      }
+    },
+    "schemas": {
+      "ErrorMessage": {
+        "type": "object",
+        "properties": {
+          "message": { "type": "string", "example": "Token autentikasi tidak ditemukan." }
+        },
+        "required": ["message"]
+      },
+      "HealthResponse": {
+        "type": "object",
+        "properties": {
+          "status": { "type": "string", "example": "ok" },
+          "service": { "type": "string", "example": "ClassMU API (Express.js - Vercel + Sequelize ORM)" },
+          "database": { "type": "string", "enum": ["connected", "disconnected"], "example": "connected" },
+          "timestamp": { "type": "string", "format": "date-time" }
+        }
+      },
+      "UserDto": {
+        "type": "object",
+        "properties": {
+          "id_user": { "type": "string", "example": "20240140260" },
+          "nomor_induk": { "type": "string", "example": "20240140260" },
+          "nama_lengkap": { "type": "string", "example": "Zain Devalldino" },
+          "email": { "type": "string", "format": "email", "example": "zain.ft24@mail.umy.ac.id" },
+          "role": { "type": "string", "enum": ["ADMIN", "DOSEN", "MAHASISWA"], "example": "MAHASISWA" },
+          "prodi": { "type": "string", "example": "" },
+          "is_active": { "type": "boolean", "example": true },
+          "created_at": { "type": "string", "example": "" },
+          "updated_at": { "type": "string", "example": "" }
+        }
+      },
+      "RegisterRequest": {
+        "type": "object",
+        "properties": {
+          "nomor_induk": { "type": "string", "example": "20240140260" },
+          "username": { "type": "string", "example": "20240140260" },
+          "nama_lengkap": { "type": "string", "example": "Zain Devalldino" },
+          "email": { "type": "string", "format": "email", "example": "zain.ft24@mail.umy.ac.id" },
+          "password": { "type": "string", "format": "password", "writeOnly": true, "example": "PasswordKu123" },
+          "role": { "type": "string", "enum": ["MAHASISWA", "DOSEN"], "default": "MAHASISWA" }
+        },
+        "required": ["nomor_induk", "nama_lengkap", "email", "password"]
+      },
+      "LoginRequest": {
+        "type": "object",
+        "properties": {
+          "email": { "type": "string", "format": "email", "example": "zain.ft24@mail.umy.ac.id" },
+          "password": { "type": "string", "format": "password", "writeOnly": true, "example": "PasswordKu123" }
+        },
+        "required": ["email", "password"]
+      },
+      "RefreshRequest": {
+        "type": "object",
+        "properties": {
+          "refresh_token": { "type": "string", "example": "eyJhbGciOiJIUzI1NiIsInR5cCI6IkpXVCJ9..." }
+        },
+        "required": ["refresh_token"]
+      },
+      "AuthResponse": {
+        "type": "object",
+        "properties": {
+          "token": { "type": "string" },
+          "accessToken": { "type": "string" },
+          "refreshToken": { "type": "string" },
+          "user": { "$ref": "#/components/schemas/UserDto" }
+        }
+      },
+      "FcmTokenRequest": {
+        "type": "object",
+        "properties": {
+          "fcm_token": { "type": "string", "maxLength": 255, "example": "fcm-device-token-android-001" }
+        },
+        "required": ["fcm_token"]
+      },
+      "UserCreateRequest": {
+        "type": "object",
+        "properties": {
+          "nomor_induk": { "type": "string", "example": "0415088702" },
+          "username": { "type": "string", "example": "0415088702" },
+          "nama_lengkap": { "type": "string", "example": "Dosen PAM" },
+          "email": { "type": "string", "format": "email", "example": "dosen.pam@mail.umy.ac.id" },
+          "password": { "type": "string", "format": "password", "writeOnly": true, "example": "PasswordKu123" },
+          "role": { "type": "string", "enum": ["ADMIN", "DOSEN", "MAHASISWA"] },
+          "is_active": { "type": "boolean", "default": true }
+        },
+        "required": ["nomor_induk", "nama_lengkap", "email", "password", "role"]
+      },
+      "UserUpdateRequest": {
+        "type": "object",
+        "properties": {
+          "nomor_induk": { "type": "string", "example": "20240140260" },
+          "nama_lengkap": { "type": "string", "example": "Zain Devalldino" },
+          "email": { "type": "string", "format": "email", "example": "zain.ft24@mail.umy.ac.id" },
+          "role": { "type": "string", "enum": ["ADMIN", "DOSEN", "MAHASISWA"] },
+          "is_active": { "type": "boolean" }
+        },
+        "required": ["nomor_induk", "nama_lengkap", "email", "role"]
+      },
+      "UserStatusRequest": {
+        "type": "object",
+        "properties": {
+          "is_active": { "type": "boolean", "example": false }
+        }
+      },
+      "ResetPasswordRequest": {
+        "type": "object",
+        "properties": {
+          "new_password": { "type": "string", "format": "password", "writeOnly": true, "example": "PasswordBaru123" }
+        },
+        "required": ["new_password"]
+      },
+      "CourseDto": {
+        "type": "object",
+        "properties": {
+          "id_mk": { "type": "string", "example": "TI501" },
+          "kode_mk": { "type": "string", "example": "TI501" },
+          "nama_mk": { "type": "string", "example": "Pengembangan Web Service" },
+          "kelas": { "type": "string", "example": "A" },
+          "id_dosen": { "type": "string", "example": "0415088702" },
+          "nama_dosen": { "type": "string", "example": "Dosen PWS" },
+          "jadwal": { "type": "string", "example": "" },
+          "ruang": { "type": "string", "example": "" },
+          "semester": { "type": "string", "example": "5" }
+        }
+      },
+      "CourseCreateRequest": {
+        "type": "object",
+        "properties": {
+          "kode_mk": { "type": "string", "maxLength": 10, "example": "TI501" },
+          "nama_mk": { "type": "string", "maxLength": 50, "example": "Pengembangan Web Service" },
+          "semester": { "type": "string", "example": "5" },
+          "id_dosen": { "type": "string", "example": "0415088702" }
+        },
+        "required": ["kode_mk", "nama_mk", "semester", "id_dosen"]
+      },
+      "CourseUpdateRequest": {
+        "type": "object",
+        "properties": {
+          "kode_mk": { "type": "string", "maxLength": 10, "example": "TI501" },
+          "nama_mk": { "type": "string", "maxLength": 50, "example": "Pengembangan Web Service" },
+          "semester": { "type": "string", "example": "5" },
+          "id_dosen": { "type": "string", "example": "0415088702" }
+        }
+      },
+      "KrsDto": {
+        "type": "object",
+        "properties": {
+          "id_krs": { "type": "string", "example": "1" },
+          "id_mahasiswa": { "type": "string", "example": "20240140260" },
+          "nim": { "type": "string", "example": "20240140260" },
+          "nama_mahasiswa": { "type": "string", "example": "Zain Devalldino" },
+          "id_mk": { "type": "string", "example": "TI501" },
+          "kode_mk": { "type": "string", "example": "TI501" },
+          "nama_mk": { "type": "string", "example": "Pengembangan Web Service" },
+          "kelas": { "type": "string", "example": "A" },
+          "semester": { "type": "string", "example": "5" }
+        }
+      },
+      "KrsCreateRequest": {
+        "type": "object",
+        "properties": {
+          "nim": { "type": "string", "example": "20240140260" },
+          "kode_mk": { "type": "string", "example": "TI501" },
+          "kelas": { "type": "string", "maxLength": 2, "example": "A" }
+        },
+        "required": ["kode_mk", "kelas"]
+      },
+      "KrsUpdateRequest": {
+        "type": "object",
+        "properties": {
+          "kode_mk": { "type": "string", "example": "TI501" },
+          "kelas": { "type": "string", "maxLength": 2, "example": "B" }
+        }
+      },
+      "BroadcastDto": {
+        "type": "object",
+        "properties": {
+          "id_pengumuman": { "type": "string", "example": "42" },
+          "id_mk": { "type": "string", "example": "TI501" },
+          "kode_mk": { "type": "string", "example": "TI501" },
+          "nama_mk": { "type": "string", "example": "Pengembangan Web Service" },
+          "kelas": { "type": "string", "example": "A" },
+          "id_dosen": { "type": "string", "example": "dosen.pws" },
+          "nama_dosen": { "type": "string", "example": "Dosen PWS" },
+          "judul": { "type": "string", "example": "Perubahan Ruangan Kuliah" },
+          "isi_pesan": { "type": "string", "example": "Perkuliahan hari ini dipindahkan ke Lab 302." },
+          "kategori": { "type": "string", "enum": ["JADWAL", "TUGAS", "RUANGAN", "UMUM"], "example": "RUANGAN" },
+          "created_at": { "type": "string", "format": "date-time" },
+          "updated_at": { "type": "string", "format": "date-time", "nullable": true },
+          "attachment_uri": { "type": "string", "nullable": true },
+          "attachment_name": { "type": "string", "nullable": true },
+          "is_read": { "type": "boolean", "example": false },
+          "read_at": { "type": "string", "format": "date-time", "nullable": true },
+          "reactions_by_user": {
+            "type": "object",
+            "additionalProperties": { "type": "string" }
+          }
+        }
+      },
+      "BroadcastPayload": {
+        "type": "object",
+        "properties": {
+          "kode_mk": { "type": "string", "example": "TI501" },
+          "kelas": { "type": "string", "example": "A" },
+          "kategori": { "type": "string", "enum": ["JADWAL", "TUGAS", "RUANGAN", "UMUM"], "default": "UMUM" },
+          "judul": { "type": "string", "maxLength": 100, "example": "Perubahan Ruangan Kuliah" },
+          "isi_pesan": { "type": "string", "maxLength": 1000, "example": "Perkuliahan dipindah ke Lab 302." },
+          "attachment_uri": { "type": "string", "nullable": true },
+          "attachment_name": { "type": "string", "nullable": true }
+        },
+        "required": ["kode_mk", "kelas", "judul", "isi_pesan"]
+      },
+      "ReactionRequest": {
+        "type": "object",
+        "properties": {
+          "emoji": { "type": "string", "enum": ["👍", "❤️", "😂", "😮", "😢", "🙏"], "example": "👍" }
+        },
+        "required": ["emoji"]
+      },
+      "ReactionResponse": {
+        "type": "object",
+        "properties": {
+          "id_pengumuman": { "type": "string", "example": "42" },
+          "reaction": { "type": "string", "nullable": true, "example": "👍" },
+          "reactions_by_user": {
+            "type": "object",
+            "additionalProperties": { "type": "string" }
+          }
+        }
+      },
+      "UploadResponse": {
+        "type": "object",
+        "properties": {
+          "url": { "type": "string", "example": "/api/uploads/1700000000-lampiran.jpg" },
+          "filename": { "type": "string", "example": "1700000000-lampiran.jpg" },
+          "original_name": { "type": "string", "example": "lampiran.jpg" },
+          "mimetype": { "type": "string", "example": "image/jpeg" },
+          "size": { "type": "integer", "example": 102400 }
+        }
+      },
+      "MessageResponse": {
+        "type": "object",
+        "properties": {
+          "message": { "type": "string", "example": "Operasi berhasil." }
+        }
+      }
+    }
+  },
+  "paths": {
+    "/health": {
+      "get": {
+        "tags": ["Health"],
+        "summary": "Cek status layanan API dan koneksi PostgreSQL",
+        "security": [],
+        "responses": {
+          "200": {
+            "description": "Status server",
+            "content": {
+              "application/json": { "schema": { "$ref": "#/components/schemas/HealthResponse" } }
+            }
+          }
+        }
+      }
+    },
+    "/auth/register": {
+      "post": {
+        "tags": ["Authentication"],
+        "summary": "Registrasi akun baru Mahasiswa atau Dosen",
+        "security": [],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": { "schema": { "$ref": "#/components/schemas/RegisterRequest" } }
+          }
+        },
+        "responses": {
+          "201": {
+            "description": "Registrasi berhasil",
+            "content": { "application/json": { "schema": { "$ref": "#/components/schemas/AuthResponse" } } }
+          },
+          "400": { "description": "Validasi input gagal", "content": { "application/json": { "schema": { "$ref": "#/components/schemas/ErrorMessage" } } } },
+          "403": { "description": "Self-register Admin ditolak", "content": { "application/json": { "schema": { "$ref": "#/components/schemas/ErrorMessage" } } } },
+          "409": { "description": "Email/username/NIM/NIDN sudah terdaftar", "content": { "application/json": { "schema": { "$ref": "#/components/schemas/ErrorMessage" } } } }
+        }
+      }
+    },
+    "/auth/login": {
+      "post": {
+        "tags": ["Authentication"],
+        "summary": "Login menggunakan email kampus UMY dan password",
+        "security": [],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": { "schema": { "$ref": "#/components/schemas/LoginRequest" } }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "Login berhasil dan mengembalikan accessToken serta refreshToken",
+            "content": { "application/json": { "schema": { "$ref": "#/components/schemas/AuthResponse" } } }
+          },
+          "400": { "description": "Email atau password kosong/tidak valid", "content": { "application/json": { "schema": { "$ref": "#/components/schemas/ErrorMessage" } } } },
+          "401": { "description": "Kredensial salah", "content": { "application/json": { "schema": { "$ref": "#/components/schemas/ErrorMessage" } } } },
+          "403": { "description": "Akun dinonaktifkan", "content": { "application/json": { "schema": { "$ref": "#/components/schemas/ErrorMessage" } } } }
+        }
+      }
+    },
+    "/auth/refresh": {
+      "post": {
+        "tags": ["Authentication"],
+        "summary": "Perbarui access token dengan refresh token",
+        "security": [],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": { "schema": { "$ref": "#/components/schemas/RefreshRequest" } }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "Token berhasil diperbarui",
+            "content": { "application/json": { "schema": { "$ref": "#/components/schemas/AuthResponse" } } }
+          },
+          "400": { "description": "Refresh token kosong", "content": { "application/json": { "schema": { "$ref": "#/components/schemas/ErrorMessage" } } } },
+          "401": { "description": "Refresh token tidak valid/kedaluwarsa", "content": { "application/json": { "schema": { "$ref": "#/components/schemas/ErrorMessage" } } } }
+        }
+      }
+    },
+    "/auth/me": {
+      "get": {
+        "tags": ["Authentication"],
+        "summary": "Ambil profil pengguna yang sedang login",
+        "security": [{ "bearerAuth": [] }],
+        "responses": {
+          "200": { "description": "Profil pengguna aktif", "content": { "application/json": { "schema": { "$ref": "#/components/schemas/UserDto" } } } },
+          "401": { "description": "Unauthorized", "content": { "application/json": { "schema": { "$ref": "#/components/schemas/ErrorMessage" } } } }
+        }
+      }
+    },
+    "/auth/fcm-token": {
+      "put": {
+        "tags": ["Authentication"],
+        "summary": "Simpan atau perbarui token FCM perangkat",
+        "security": [{ "bearerAuth": [] }],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": { "schema": { "$ref": "#/components/schemas/FcmTokenRequest" } }
+          }
+        },
+        "responses": {
+          "200": { "description": "Token FCM diperbarui", "content": { "application/json": { "schema": { "$ref": "#/components/schemas/MessageResponse" } } } },
+          "400": { "description": "Token FCM tidak valid", "content": { "application/json": { "schema": { "$ref": "#/components/schemas/ErrorMessage" } } } },
+          "401": { "description": "Unauthorized", "content": { "application/json": { "schema": { "$ref": "#/components/schemas/ErrorMessage" } } } }
+        }
+      },
+      "delete": {
+        "tags": ["Authentication"],
+        "summary": "Hapus token FCM perangkat saat logout",
+        "security": [{ "bearerAuth": [] }],
+        "responses": {
+          "204": { "description": "Token FCM berhasil dihapus" },
+          "401": { "description": "Unauthorized", "content": { "application/json": { "schema": { "$ref": "#/components/schemas/ErrorMessage" } } } }
+        }
+      }
+    },
+    "/users": {
+      "get": {
+        "tags": ["Users"],
+        "summary": "Daftar seluruh akun pengguna (khusus ADMIN)",
+        "security": [{ "bearerAuth": [] }],
+        "parameters": [
+          { "name": "search", "in": "query", "schema": { "type": "string" } },
+          { "name": "role", "in": "query", "schema": { "type": "string", "enum": ["ADMIN", "DOSEN", "MAHASISWA"] } },
+          { "name": "is_active", "in": "query", "schema": { "type": "string", "enum": ["true", "false"] } }
+        ],
+        "responses": {
+          "200": {
+            "description": "Daftar user",
+            "content": { "application/json": { "schema": { "type": "array", "items": { "$ref": "#/components/schemas/UserDto" } } } }
+          },
+          "401": { "description": "Unauthorized", "content": { "application/json": { "schema": { "$ref": "#/components/schemas/ErrorMessage" } } } },
+          "403": { "description": "Forbidden (hanya ADMIN)", "content": { "application/json": { "schema": { "$ref": "#/components/schemas/ErrorMessage" } } } }
+        }
+      },
+      "post": {
+        "tags": ["Users"],
+        "summary": "Tambah akun pengguna baru (khusus ADMIN)",
+        "security": [{ "bearerAuth": [] }],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": { "schema": { "$ref": "#/components/schemas/UserCreateRequest" } }
+          }
+        },
+        "responses": {
+          "201": { "description": "User dibuat", "content": { "application/json": { "schema": { "$ref": "#/components/schemas/UserDto" } } } },
+          "400": { "description": "Input tidak valid", "content": { "application/json": { "schema": { "$ref": "#/components/schemas/ErrorMessage" } } } },
+          "401": { "description": "Unauthorized", "content": { "application/json": { "schema": { "$ref": "#/components/schemas/ErrorMessage" } } } },
+          "403": { "description": "Forbidden", "content": { "application/json": { "schema": { "$ref": "#/components/schemas/ErrorMessage" } } } },
+          "409": { "description": "Data duplikat", "content": { "application/json": { "schema": { "$ref": "#/components/schemas/ErrorMessage" } } } }
+        }
+      }
+    },
+    "/users/{id}": {
+      "get": {
+        "tags": ["Users"],
+        "summary": "Detail pengguna berdasarkan username/ID (khusus ADMIN)",
+        "security": [{ "bearerAuth": [] }],
+        "parameters": [{ "name": "id", "in": "path", "required": true, "schema": { "type": "string" } }],
+        "responses": {
+          "200": { "description": "Detail user", "content": { "application/json": { "schema": { "$ref": "#/components/schemas/UserDto" } } } },
+          "401": { "description": "Unauthorized", "content": { "application/json": { "schema": { "$ref": "#/components/schemas/ErrorMessage" } } } },
+          "404": { "description": "Tidak ditemukan", "content": { "application/json": { "schema": { "$ref": "#/components/schemas/ErrorMessage" } } } }
+        }
+      },
+      "put": {
+        "tags": ["Users"],
+        "summary": "Perbarui data pengguna (khusus ADMIN)",
+        "security": [{ "bearerAuth": [] }],
+        "parameters": [{ "name": "id", "in": "path", "required": true, "schema": { "type": "string" } }],
+        "requestBody": {
+          "required": true,
+          "content": { "application/json": { "schema": { "$ref": "#/components/schemas/UserUpdateRequest" } } }
+        },
+        "responses": {
+          "200": { "description": "User diperbarui", "content": { "application/json": { "schema": { "$ref": "#/components/schemas/UserDto" } } } },
+          "400": { "description": "Input tidak valid", "content": { "application/json": { "schema": { "$ref": "#/components/schemas/ErrorMessage" } } } },
+          "404": { "description": "Tidak ditemukan", "content": { "application/json": { "schema": { "$ref": "#/components/schemas/ErrorMessage" } } } }
+        }
+      },
+      "delete": {
+        "tags": ["Users"],
+        "summary": "Hapus akun pengguna selain akun aktif sendiri (khusus ADMIN)",
+        "security": [{ "bearerAuth": [] }],
+        "parameters": [{ "name": "id", "in": "path", "required": true, "schema": { "type": "string" } }],
+        "responses": {
+          "204": { "description": "User dihapus" },
+          "400": { "description": "Tidak bisa hapus akun sendiri / relasi DB", "content": { "application/json": { "schema": { "$ref": "#/components/schemas/ErrorMessage" } } } },
+          "404": { "description": "Tidak ditemukan", "content": { "application/json": { "schema": { "$ref": "#/components/schemas/ErrorMessage" } } } }
+        }
+      }
+    },
+    "/users/{id}/status": {
+      "patch": {
+        "tags": ["Users"],
+        "summary": "Aktifkan atau nonaktifkan status user (khusus ADMIN)",
+        "security": [{ "bearerAuth": [] }],
+        "parameters": [{ "name": "id", "in": "path", "required": true, "schema": { "type": "string" } }],
+        "requestBody": {
+          "content": { "application/json": { "schema": { "$ref": "#/components/schemas/UserStatusRequest" } } }
+        },
+        "responses": {
+          "200": { "description": "Status diperbarui", "content": { "application/json": { "schema": { "$ref": "#/components/schemas/UserDto" } } } },
+          "400": { "description": "Tidak bisa nonaktifkan akun sendiri", "content": { "application/json": { "schema": { "$ref": "#/components/schemas/ErrorMessage" } } } },
+          "404": { "description": "Tidak ditemukan", "content": { "application/json": { "schema": { "$ref": "#/components/schemas/ErrorMessage" } } } }
+        }
+      }
+    },
+    "/users/{id}/reset-password": {
+      "post": {
+        "tags": ["Users"],
+        "summary": "Reset password pengguna (khusus ADMIN)",
+        "security": [{ "bearerAuth": [] }],
+        "parameters": [{ "name": "id", "in": "path", "required": true, "schema": { "type": "string" } }],
+        "requestBody": {
+          "required": true,
+          "content": { "application/json": { "schema": { "$ref": "#/components/schemas/ResetPasswordRequest" } } }
+        },
+        "responses": {
+          "200": { "description": "Password berhasil direset", "content": { "application/json": { "schema": { "$ref": "#/components/schemas/MessageResponse" } } } },
+          "400": { "description": "Password tidak memenuhi syarat", "content": { "application/json": { "schema": { "$ref": "#/components/schemas/ErrorMessage" } } } },
+          "404": { "description": "Tidak ditemukan", "content": { "application/json": { "schema": { "$ref": "#/components/schemas/ErrorMessage" } } } }
+        }
+      }
+    },
+    "/courses": {
+      "get": {
+        "tags": ["Courses"],
+        "summary": "Daftar mata kuliah sesuai role (Admin semua, Dosen diampu, Mahasiswa KRS)",
+        "security": [{ "bearerAuth": [] }],
+        "parameters": [
+          { "name": "search", "in": "query", "schema": { "type": "string" } },
+          { "name": "semester", "in": "query", "schema": { "type": "string" } }
+        ],
+        "responses": {
+          "200": { "description": "Daftar mata kuliah", "content": { "application/json": { "schema": { "type": "array", "items": { "$ref": "#/components/schemas/CourseDto" } } } } },
+          "401": { "description": "Unauthorized", "content": { "application/json": { "schema": { "$ref": "#/components/schemas/ErrorMessage" } } } }
+        }
+      },
+      "post": {
+        "tags": ["Courses"],
+        "summary": "Tambah mata kuliah baru (khusus ADMIN)",
+        "security": [{ "bearerAuth": [] }],
+        "requestBody": {
+          "required": true,
+          "content": { "application/json": { "schema": { "$ref": "#/components/schemas/CourseCreateRequest" } } }
+        },
+        "responses": {
+          "201": { "description": "Mata kuliah dibuat", "content": { "application/json": { "schema": { "$ref": "#/components/schemas/CourseDto" } } } },
+          "400": { "description": "Input tidak valid", "content": { "application/json": { "schema": { "$ref": "#/components/schemas/ErrorMessage" } } } },
+          "403": { "description": "Forbidden", "content": { "application/json": { "schema": { "$ref": "#/components/schemas/ErrorMessage" } } } }
+        }
+      }
+    },
+    "/courses/{id}": {
+      "get": {
+        "tags": ["Courses"],
+        "summary": "Detail mata kuliah berdasarkan kode MK",
+        "security": [{ "bearerAuth": [] }],
+        "parameters": [{ "name": "id", "in": "path", "required": true, "schema": { "type": "string" } }],
+        "responses": {
+          "200": { "description": "Detail mata kuliah", "content": { "application/json": { "schema": { "$ref": "#/components/schemas/CourseDto" } } } },
+          "404": { "description": "Tidak ditemukan", "content": { "application/json": { "schema": { "$ref": "#/components/schemas/ErrorMessage" } } } }
+        }
+      },
+      "put": {
+        "tags": ["Courses"],
+        "summary": "Perbarui data mata kuliah (khusus ADMIN)",
+        "security": [{ "bearerAuth": [] }],
+        "parameters": [{ "name": "id", "in": "path", "required": true, "schema": { "type": "string" } }],
+        "requestBody": {
+          "required": true,
+          "content": { "application/json": { "schema": { "$ref": "#/components/schemas/CourseUpdateRequest" } } }
+        },
+        "responses": {
+          "200": { "description": "Mata kuliah diperbarui", "content": { "application/json": { "schema": { "$ref": "#/components/schemas/CourseDto" } } } },
+          "404": { "description": "Tidak ditemukan", "content": { "application/json": { "schema": { "$ref": "#/components/schemas/ErrorMessage" } } } }
+        }
+      },
+      "delete": {
+        "tags": ["Courses"],
+        "summary": "Hapus mata kuliah (khusus ADMIN)",
+        "security": [{ "bearerAuth": [] }],
+        "parameters": [{ "name": "id", "in": "path", "required": true, "schema": { "type": "string" } }],
+        "responses": {
+          "204": { "description": "Mata kuliah dihapus" },
+          "404": { "description": "Tidak ditemukan", "content": { "application/json": { "schema": { "$ref": "#/components/schemas/ErrorMessage" } } } }
+        }
+      }
+    },
+    "/krs": {
+      "get": {
+        "tags": ["KRS"],
+        "summary": "Daftar KRS sesuai hak akses role",
+        "security": [{ "bearerAuth": [] }],
+        "parameters": [
+          { "name": "search", "in": "query", "schema": { "type": "string" } },
+          { "name": "kelas", "in": "query", "schema": { "type": "string" } },
+          { "name": "id_mk", "in": "query", "schema": { "type": "string" } },
+          { "name": "nim", "in": "query", "schema": { "type": "string" } }
+        ],
+        "responses": {
+          "200": { "description": "Daftar KRS", "content": { "application/json": { "schema": { "type": "array", "items": { "$ref": "#/components/schemas/KrsDto" } } } } }
+        }
+      },
+      "post": {
+        "tags": ["KRS"],
+        "summary": "Tambahkan mata kuliah KRS (ADMIN & MAHASISWA)",
+        "security": [{ "bearerAuth": [] }],
+        "requestBody": {
+          "required": true,
+          "content": { "application/json": { "schema": { "$ref": "#/components/schemas/KrsCreateRequest" } } }
+        },
+        "responses": {
+          "201": { "description": "KRS ditambahkan", "content": { "application/json": { "schema": { "$ref": "#/components/schemas/KrsDto" } } } },
+          "400": { "description": "Input tidak valid", "content": { "application/json": { "schema": { "$ref": "#/components/schemas/ErrorMessage" } } } },
+          "404": { "description": "Mata kuliah tidak ditemukan", "content": { "application/json": { "schema": { "$ref": "#/components/schemas/ErrorMessage" } } } }
+        }
+      }
+    },
+    "/krs/{id}": {
+      "get": {
+        "tags": ["KRS"],
+        "summary": "Detail data KRS",
+        "security": [{ "bearerAuth": [] }],
+        "parameters": [{ "name": "id", "in": "path", "required": true, "schema": { "type": "string" } }],
+        "responses": {
+          "200": { "description": "Detail KRS", "content": { "application/json": { "schema": { "$ref": "#/components/schemas/KrsDto" } } } },
+          "404": { "description": "Tidak ditemukan", "content": { "application/json": { "schema": { "$ref": "#/components/schemas/ErrorMessage" } } } }
+        }
+      },
+      "put": {
+        "tags": ["KRS"],
+        "summary": "Ubah mata kuliah atau kelas KRS (ADMIN & MAHASISWA)",
+        "security": [{ "bearerAuth": [] }],
+        "parameters": [{ "name": "id", "in": "path", "required": true, "schema": { "type": "string" } }],
+        "requestBody": {
+          "required": true,
+          "content": { "application/json": { "schema": { "$ref": "#/components/schemas/KrsUpdateRequest" } } }
+        },
+        "responses": {
+          "200": { "description": "KRS diperbarui", "content": { "application/json": { "schema": { "$ref": "#/components/schemas/KrsDto" } } } },
+          "404": { "description": "Tidak ditemukan", "content": { "application/json": { "schema": { "$ref": "#/components/schemas/ErrorMessage" } } } }
+        }
+      },
+      "delete": {
+        "tags": ["KRS"],
+        "summary": "Hapus data KRS (ADMIN & MAHASISWA)",
+        "security": [{ "bearerAuth": [] }],
+        "parameters": [{ "name": "id", "in": "path", "required": true, "schema": { "type": "string" } }],
+        "responses": {
+          "204": { "description": "KRS dihapus" },
+          "404": { "description": "Tidak ditemukan", "content": { "application/json": { "schema": { "$ref": "#/components/schemas/ErrorMessage" } } } }
+        }
+      }
+    },
+    "/broadcasts": {
+      "get": {
+        "tags": ["Broadcasts"],
+        "summary": "Daftar pengumuman broadcast dengan pencarian, filter, dan pagination",
+        "security": [{ "bearerAuth": [] }],
+        "parameters": [
+          { "name": "search", "in": "query", "schema": { "type": "string" } },
+          { "name": "id_mk", "in": "query", "schema": { "type": "string" } },
+          { "name": "kategori", "in": "query", "schema": { "type": "string", "enum": ["JADWAL", "TUGAS", "RUANGAN", "UMUM"] } },
+          { "name": "semester", "in": "query", "schema": { "type": "string" } },
+          { "name": "page", "in": "query", "schema": { "type": "integer", "default": 1 } },
+          { "name": "limit", "in": "query", "schema": { "type": "integer", "default": 20, "maximum": 20 } }
+        ],
+        "responses": {
+          "200": { "description": "Daftar pengumuman", "content": { "application/json": { "schema": { "type": "array", "items": { "$ref": "#/components/schemas/BroadcastDto" } } } } }
+        }
+      },
+      "post": {
+        "tags": ["Broadcasts"],
+        "summary": "Buat dan kirim broadcast pengumuman baru (khusus DOSEN)",
+        "security": [{ "bearerAuth": [] }],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": { "schema": { "$ref": "#/components/schemas/BroadcastPayload" } }
+          }
+        },
+        "responses": {
+          "201": { "description": "Broadcast dibuat dan notifikasi dikirim", "content": { "application/json": { "schema": { "$ref": "#/components/schemas/BroadcastDto" } } } },
+          "400": { "description": "Payload atau kelas tujuan tidak valid", "content": { "application/json": { "schema": { "$ref": "#/components/schemas/ErrorMessage" } } } },
+          "403": { "description": "Dosen tidak mengampu MK/kelas tersebut", "content": { "application/json": { "schema": { "$ref": "#/components/schemas/ErrorMessage" } } } }
+        }
+      },
+      "delete": {
+        "tags": ["Broadcasts"],
+        "summary": "Validasi penghapusan broadcast tanpa parameter ID (mengembalikan 400)",
+        "security": [{ "bearerAuth": [] }],
+        "responses": {
+          "400": { "description": "ID broadcast wajib disertakan", "content": { "application/json": { "schema": { "$ref": "#/components/schemas/ErrorMessage" } } } }
+        }
+      }
+    },
+    "/broadcasts/{id}": {
+      "get": {
+        "tags": ["Broadcasts"],
+        "summary": "Detail pengumuman broadcast",
+        "security": [{ "bearerAuth": [] }],
+        "parameters": [{ "name": "id", "in": "path", "required": true, "schema": { "type": "string" } }],
+        "responses": {
+          "200": { "description": "Detail pengumuman", "content": { "application/json": { "schema": { "$ref": "#/components/schemas/BroadcastDto" } } } },
+          "404": { "description": "Tidak ditemukan", "content": { "application/json": { "schema": { "$ref": "#/components/schemas/ErrorMessage" } } } }
+        }
+      },
+      "put": {
+        "tags": ["Broadcasts"],
+        "summary": "Edit pengumuman broadcast milik sendiri (khusus DOSEN)",
+        "security": [{ "bearerAuth": [] }],
+        "parameters": [{ "name": "id", "in": "path", "required": true, "schema": { "type": "string" } }],
+        "requestBody": {
+          "required": true,
+          "content": { "application/json": { "schema": { "$ref": "#/components/schemas/BroadcastPayload" } } }
+        },
+        "responses": {
+          "200": { "description": "Broadcast diperbarui", "content": { "application/json": { "schema": { "$ref": "#/components/schemas/BroadcastDto" } } } },
+          "404": { "description": "Tidak ditemukan", "content": { "application/json": { "schema": { "$ref": "#/components/schemas/ErrorMessage" } } } }
+        }
+      },
+      "delete": {
+        "tags": ["Broadcasts"],
+        "summary": "Hapus pengumuman broadcast milik sendiri (khusus DOSEN)",
+        "security": [{ "bearerAuth": [] }],
+        "parameters": [{ "name": "id", "in": "path", "required": true, "schema": { "type": "string" } }],
+        "responses": {
+          "204": { "description": "Broadcast dihapus" },
+          "404": { "description": "Tidak ditemukan", "content": { "application/json": { "schema": { "$ref": "#/components/schemas/ErrorMessage" } } } }
+        }
+      }
+    },
+    "/broadcasts/{id}/read": {
+      "post": {
+        "tags": ["Broadcasts"],
+        "summary": "Tandai pengumuman sudah dibaca (khusus MAHASISWA)",
+        "security": [{ "bearerAuth": [] }],
+        "parameters": [{ "name": "id", "in": "path", "required": true, "schema": { "type": "string" } }],
+        "responses": {
+          "204": { "description": "Status baca dicatat" },
+          "403": { "description": "Hanya Mahasiswa", "content": { "application/json": { "schema": { "$ref": "#/components/schemas/ErrorMessage" } } } }
+        }
+      }
+    },
+    "/broadcasts/{id}/reaction": {
+      "post": {
+        "tags": ["Broadcasts"],
+        "summary": "Toggle reaksi emoji 1-pilihan pada broadcast (khusus MAHASISWA)",
+        "security": [{ "bearerAuth": [] }],
+        "parameters": [{ "name": "id", "in": "path", "required": true, "schema": { "type": "string" } }],
+        "requestBody": {
+          "required": true,
+          "content": { "application/json": { "schema": { "$ref": "#/components/schemas/ReactionRequest" } } }
+        },
+        "responses": {
+          "200": { "description": "Reaksi diperbarui", "content": { "application/json": { "schema": { "$ref": "#/components/schemas/ReactionResponse" } } } },
+          "400": { "description": "Emoji tidak valid", "content": { "application/json": { "schema": { "$ref": "#/components/schemas/ErrorMessage" } } } },
+          "403": { "description": "Mahasiswa tidak terdaftar pada kelas tersebut", "content": { "application/json": { "schema": { "$ref": "#/components/schemas/ErrorMessage" } } } },
+          "404": { "description": "Broadcast tidak ditemukan", "content": { "application/json": { "schema": { "$ref": "#/components/schemas/ErrorMessage" } } } }
+        }
+      }
+    },
+    "/uploads": {
+      "post": {
+        "tags": ["Uploads"],
+        "summary": "Upload gambar lampiran JPG/PNG/WEBP <= 2 MB (DOSEN & ADMIN)",
+        "security": [{ "bearerAuth": [] }],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "multipart/form-data": {
+              "schema": {
+                "type": "object",
+                "properties": {
+                  "file": { "type": "string", "format": "binary" }
+                },
+                "required": ["file"]
+              }
+            }
+          }
+        },
+        "responses": {
+          "201": { "description": "File berhasil diunggah", "content": { "application/json": { "schema": { "$ref": "#/components/schemas/UploadResponse" } } } },
+          "400": { "description": "File tidak valid atau > 2 MB", "content": { "application/json": { "schema": { "$ref": "#/components/schemas/ErrorMessage" } } } }
+        }
+      }
+    },
+    "/uploads/{filename}": {
+      "get": {
+        "tags": ["Uploads"],
+        "summary": "Unduh atau tampilkan gambar lampiran yang tersimpan",
+        "security": [],
+        "parameters": [{ "name": "filename", "in": "path", "required": true, "schema": { "type": "string" } }],
+        "responses": {
+          "200": { "description": "File gambar" },
+          "404": { "description": "File tidak ditemukan", "content": { "application/json": { "schema": { "$ref": "#/components/schemas/ErrorMessage" } } } }
+        }
+      }
+    },
+    "/events": {
+      "get": {
+        "tags": ["Events"],
+        "summary": "Berlangganan stream Server-Sent Events (SSE) real-time",
+        "security": [{ "bearerAuth": [] }],
+        "responses": {
+          "200": { "description": "Stream text/event-stream aktif" },
+          "401": { "description": "Unauthorized", "content": { "application/json": { "schema": { "$ref": "#/components/schemas/ErrorMessage" } } } }
+        }
+      }
+    }
+  }
+}
