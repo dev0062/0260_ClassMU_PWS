@@ -4,6 +4,20 @@ const pg = require('pg');
 let cachedSequelize = null;
 
 /**
+ * Menghapus query param `sslmode`/`uselibpqcompat` agar tidak menimpa `dialectOptions.ssl` di Sequelize/pg.
+ */
+function sanitizeSslParams(rawUrl) {
+  try {
+    const parsed = new URL(rawUrl);
+    parsed.searchParams.delete('sslmode');
+    parsed.searchParams.delete('uselibpqcompat');
+    return parsed.toString();
+  } catch (_err) {
+    return rawUrl;
+  }
+}
+
+/**
  * Factory koneksi ORM Sequelize ke PostgreSQL (mendukung DATABASE_URL, POSTGRES_URL Supabase/Vercel,
  * maupun DB_NAME/DB_DATABASE, DB_USER, DB_PASSWORD/DB_PASS, DB_HOST, DB_PORT).
  */
@@ -23,8 +37,9 @@ function createSequelizeInstance(
       databaseUrl.includes('127.0.0.1') ||
       process.env.DATABASE_SSL === 'false';
     const useSsl = process.env.DATABASE_SSL === 'true' || !isLocal;
+    const cleanUrl = useSsl ? sanitizeSslParams(databaseUrl) : databaseUrl;
 
-    return new Sequelize(databaseUrl, {
+    return new Sequelize(cleanUrl, {
       dialect: 'postgres',
       dialectModule: pg,
       logging: false,

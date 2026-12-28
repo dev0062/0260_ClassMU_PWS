@@ -135,7 +135,9 @@ test('Database Config: mendukung POSTGRES_URL untuk integrasi Supabase Vercel da
   assert.equal(typeof appModule, 'function');
   assert.equal(typeof appModule.createApp, 'function');
 
-  const seq = createSequelizeInstance('postgresql://postgres:pass@db.example.supabase.co:5432/postgres');
+  const seq = createSequelizeInstance(
+    'postgresql://postgres:pass@aws-1-ap-southeast-1.pooler.supabase.com:6543/postgres?sslmode=require&supa=base-pooler.x'
+  );
   assert.equal(seq.getDialect(), 'postgres');
-  assert.equal(seq.options.dialectOptions.ssl.require, true);
+  assert.equal(seq.connectionManager.config.dialectOptions.ssl.rejectUnauthorized, false);
 });

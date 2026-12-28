@@ -13,7 +13,8 @@ class HealthController {
       if (this.sequelize && typeof this.sequelize.authenticate === 'function') {
         await this.sequelize.authenticate();
       }
-    } catch (_err) {
+    } catch (err) {
+      console.error('Health check database error:', err?.message || err);
       dbStatus = 'disconnected';
     }
 
