@@ -74,4 +74,26 @@ function createApp({ sequelize } = {}) {
   return app;
 }
 
-module.exports = { createApp };
+/**
+ * Aplikasi fallback saat konfigurasi database belum diisi agar /api-docs dan /openapi.json tetap dapat diakses.
+ */
+function createFallbackApp(initError) {
+  const fallback = express();
+  fallback.use(cors());
+  fallback.use(swaggerRouter);
+  fallback.get('/', (_req, res) => {
+    res.json({
+      service: 'ClassMU API — 0260_ClassMU_PWS (Express.js — Vercel)',
+      status: 'degraded',
+      docs: '/api-docs',
+      openapi: '/openapi.json',
+      message: initError.message,
+    });
+  });
+  fallback.use('/api', (_req, res) => {
+    res.status(500).json({ message: initError.message });
+  });
+  return fallback;
+}
+
+module.exports = { createApp, createFallbackApp };

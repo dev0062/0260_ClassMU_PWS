@@ -1,16 +1,20 @@
-const { createApp } = require('./app');
+const { createApp, createFallbackApp } = require('./app');
 const { ensureSrsExtensions } = require('./config/ensureSchema');
 
 async function startServer() {
-  const app = createApp();
   const PORT = process.env.PORT || 8080;
+  let app;
 
   try {
+    app = createApp();
     await app.locals.sequelize.authenticate();
     await ensureSrsExtensions(app.locals.sequelize);
     console.log('Koneksi PostgreSQL melalui Sequelize ORM berhasil.');
   } catch (err) {
-    console.error('Gagal menghubungkan Sequelize ke PostgreSQL:', err.message);
+    if (!app) {
+      app = createFallbackApp(err);
+    }
+    console.error('Peringatan koneksi database:', err.message);
   }
 
   return app.listen(PORT, () => {
