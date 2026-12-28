@@ -96,4 +96,37 @@ function createFallbackApp(initError) {
   return fallback;
 }
 
-module.exports = { createApp, createFallbackApp };
+let defaultApp = null;
+let defaultSchemaPromise = null;
+
+/**
+ * Default handler untuk Vercel Express preset (`module.exports` harus berupa function/Express app).
+ * Tetap menyediakan properti `createApp` dan `createFallbackApp` untuk server lokal & pengujian.
+ */
+async function defaultAppHandler(req, res) {
+  if (!defaultApp) {
+    try {
+      defaultApp = createApp();
+    } catch (err) {
+      defaultApp = createFallbackApp(err);
+    }
+  }
+
+  if (defaultApp.locals?.sequelize && !defaultSchemaPromise && req.url?.startsWith('/api')) {
+    const { ensureSrsExtensions } = require('./config/ensureSchema');
+    defaultSchemaPromise = ensureSrsExtensions(defaultApp.locals.sequelize).catch((err) => {
+      console.error('Gagal menyelaraskan skema SRS:', err.message);
+      defaultSchemaPromise = null;
+    });
+  }
+  if (defaultSchemaPromise && req.url?.startsWith('/api')) {
+    await defaultSchemaPromise;
+  }
+
+  return defaultApp(req, res);
+}
+
+defaultAppHandler.createApp = createApp;
+defaultAppHandler.createFallbackApp = createFallbackApp;
+
+module.exports = defaultAppHandler;

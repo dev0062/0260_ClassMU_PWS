@@ -1,4 +1,5 @@
 const { Sequelize } = require('sequelize');
+const pg = require('pg');
 
 let cachedSequelize = null;
 
@@ -25,6 +26,7 @@ function createSequelizeInstance(
 
     return new Sequelize(databaseUrl, {
       dialect: 'postgres',
+      dialectModule: pg,
       logging: false,
       ...(useSsl
         ? { dialectOptions: { ssl: { require: true, rejectUnauthorized: false } } }
@@ -50,6 +52,7 @@ function createSequelizeInstance(
       host: dbHost,
       port: Number(dbPort) || 5432,
       dialect: 'postgres',
+      dialectModule: pg,
       logging: false,
       ...(useSsl
         ? { dialectOptions: { ssl: { require: true, rejectUnauthorized: false } } }

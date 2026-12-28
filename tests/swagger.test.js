@@ -130,7 +130,11 @@ test('Swagger, OpenAPI 3.0.3, JWT Bearer, dan parity seluruh operasi router Clas
   }
 });
 
-test('Database Config: mendukung POSTGRES_URL untuk integrasi Supabase Vercel', () => {
+test('Database Config: mendukung POSTGRES_URL untuk integrasi Supabase Vercel dan export handler Vercel', () => {
+  const appModule = require('../src/app');
+  assert.equal(typeof appModule, 'function');
+  assert.equal(typeof appModule.createApp, 'function');
+
   const seq = createSequelizeInstance('postgresql://postgres:pass@db.example.supabase.co:5432/postgres');
   assert.equal(seq.getDialect(), 'postgres');
   assert.equal(seq.options.dialectOptions.ssl.require, true);
